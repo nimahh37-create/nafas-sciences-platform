@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>تدريب نافس علوم | علوم الحياة و علوم الأرض والفضاء</title>
 <meta name="description" content="تدريب نافس علوم: تدريب مباشر على أسئلة نافس في علوم الحياة و علوم الأرض والفضاء للصف الثالث المتوسط، مع شرح المؤشر وناتج التعلم، وتلميحات، وإعادة محاولة، ومتابعة ولي الأمر.">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=48">
 </head>
 <body>
 
@@ -176,8 +176,24 @@
         <label class="wk-range">من <input type="date" id="tpFrom"></label>
         <label class="wk-range">إلى <input type="date" id="tpTo"></label>
         <button class="btn btn-soft" id="tpRefresh">تحديث التحليل</button>
+        <button class="btn btn-ghost btn-sm" id="tpWeekThis">هذا الأسبوع</button>
+        <button class="btn btn-ghost btn-sm" id="tpWeekPrev">الأسبوع الماضي</button>
         <label class="wk-range" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="tpAllTime"> كل الفترات</label>
         <span class="muted" id="tpRangeTxt"></span>
+      </div>
+      <div class="card" id="studentsSummaryCard">
+        <div class="toolbar-row" style="justify-content:space-between;align-items:flex-start">
+          <div>
+            <h3 style="margin:0">👩‍🎓 ملخص الطالبات وبياناتهن</h3>
+            <p class="muted" style="margin:6px 0 0">عدد الطالبات، الاجتياز (أفضل نتيجة اختبار في الفترة ≥ 60%)، الاختبارات، الإنجازات (تراكمية)، وبيانات كل طالبة. اضغطي «تفاصيل» لعرض ملف الطالبة.</p>
+          </div>
+          <div class="toolbar-row" style="margin:0;gap:8px">
+            <button class="btn btn-soft btn-sm" id="tpJumpStudents">⬇️ بيانات الطالبات</button>
+            <button class="btn btn-primary btn-sm" id="tpWeeklyInline"><svg><use href="#i-print"/></svg> 🖨️ طباعة التقرير الأسبوعي</button>
+          </div>
+        </div>
+        <div class="grid-4" id="tpCards"></div>
+        <div id="tpStudents" style="margin-top:12px"></div>
       </div>
       <div class="card" id="syncCard">
         <h3><svg><use href="#i-refresh"/></svg> المزامنة السحابية — عرض مباشر لنتائج الطالبات</h3>
@@ -190,7 +206,6 @@
           <button class="btn btn-ghost btn-sm" id="syncToggle">إيقاف/تشغيل المزامنة</button>
           <button class="btn btn-ghost btn-sm" id="appReload" title="تحميل آخر نسخة من المنصة">🔄 تحديث المنصة</button>
           <span class="muted" style="font-size:12px">الإصدار: <b id="appVer">…</b></span>
-        </div>
         </div>
         <div class="toolbar-row">
           <label class="wk-range">رمز الصف <input type="text" id="syncCodeInput" placeholder="مثال: nafas-jizan-2026" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-family:inherit"></label>
@@ -220,7 +235,6 @@
         </div>
         <p class="muted" style="font-size:12.5px">أرسلي القائمة في «لوحتي» مع إشعار، أو اطبعيها كتقرير/PDF، أو احفظيها صورة جاهزة للمشاركة في واتساب. تُخصّص رسالة تهنئة لمن وصلت إلى المراكز الخمسة.</p>
       </div>
-      <div class="grid-4" id="tpCards"></div>
       <div class="grid-2">
         <div class="card"><h3>📊 متوسط الدقة في كل مجال</h3><div id="tpFieldChart"></div></div>
         <div class="card"><h3>📈 اتجاه الإنجاز خلال الأسبوع</h3><div id="tpTrend"></div></div>
@@ -228,10 +242,6 @@
       <div class="grid-2">
         <div class="card"><h3>🧮 توزيع الدرجات</h3><div id="tpDist"></div></div>
         <div class="card"><h3>🎯 أكثر المؤشرات تعثراً</h3><div id="tpIndicators"></div></div>
-      </div>
-      <div class="card">
-        <h3>👩‍🎓 الطالبات وإنجازهن</h3>
-        <div id="tpStudents"></div>
       </div>
       <div class="card">
         <h3>🔍 تفصيل إنجاز طالبة</h3>
@@ -498,6 +508,6 @@
 <script src="data-e32.js?v=42"></script>
 <script src="data-e33.js?v=42"></script>
 <script src="data-figs.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>

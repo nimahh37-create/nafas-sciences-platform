@@ -1129,14 +1129,16 @@ function weekData(st, from, to){
   const loginDays = Object.keys(st.logins || {}).filter(d => d >= from && d <= to);
   const sessions = loginDays.reduce((s,d)=>s+(st.logins[d]||0),0);
   const best = Object.keys(prog).reduce((m,k)=>Math.max(m, (prog[k].mcq && prog[k].mcq.best) || 0), 0);
+  const mcqBest = mcq.reduce((m,a)=>Math.max(m, a.score || 0), 0);
+  const passed = mcq.length > 0 && mcqBest >= 60;
   const weak = [];
   Object.keys(BANK).forEach(sub => BANK[sub].fields.forEach(f => {
-    const fa = at.filter(a => a.subject === sub && a.field === f.code && a.mode === 'mcq');
+    const fa = mcq.filter(a => a.subject === sub && a.field === f.code);
     if(!fa.length) return;
     const la = fa[fa.length - 1];
     if(la.score < 80) weak.push({ code:f.code, title:f.title, last:la.score, wrong:(la.wrong||[]).length });
   }));
-  return { inWeek, mcqCount:mcq.length, totQ, totC, accuracy: pct(totC, totQ), loginDays, sessions, best, weak, allAttempts: at.length };
+  return { inWeek, mcqCount:mcq.length, totQ, totC, accuracy: pct(totC, totQ), loginDays, sessions, best, mcqBest, passed, weak, allAttempts: at.length };
 }
 function resolveRange(from, to){
   // إن كانت الفترة المختارة خالية من المحاولات، نوسّعها تلقائياً لتغطية كل الإنجازات
@@ -1160,7 +1162,9 @@ function weeklyData(fromIn, toIn){
   return { from, to, widened: rg.widened, rows: getRegistry().map(st => ({ st, w: weekData(st, from, to) })) };
 }
 function weekStatus(w){
-  return !w.allAttempts ? 'لم تبدأ' : (w.accuracy >= 80 ? 'متميزة' : w.accuracy >= 60 ? 'جيدة' : 'تحتاج دعماً');
+  if(!w.inWeek.length) return w.allAttempts ? 'لا نشاط هذا الأسبوع' : 'لم تبدأ';
+  if(!w.mcqCount) return 'نشاط بدون اختبار';
+  return w.accuracy >= 80 ? 'متميزة' : w.accuracy >= 60 ? 'جيدة' : 'تحتاج دعماً';
 }
 function renderWeekly(){
   const host = $('#weeklyTable');
@@ -1214,26 +1218,31 @@ function buildWeeklyReport(fromIn, toIn){
   const sess = rows.reduce((s,r)=>s+r.w.sessions,0);
   const days = rows.reduce((s,r)=>s+r.w.loginDays.length,0);
   const tq = rows.reduce((s,r)=>s+r.w.totQ,0), tc = rows.reduce((s,r)=>s+r.w.totC,0);
+  const tested = rows.filter(r => r.w.mcqCount > 0).length;
+  const passed = rows.filter(r => r.w.passed).length;
+  const achievements = rows.reduce((s,r) => s + medalsFor(r.st.id).length, 0);
   const ups = gRaw('nafas_uploads', []);
   let html = '<div class="report">' +
     '<div class="rep-head"><div><h1>التقرير الأسبوعي — إنجاز الطالبات ودخولهن</h1><p>تدريب نافس علوم — علوم الحياة وعلوم الأرض والفضاء (الصف الثالث المتوسط)</p></div>' +
     '<div class="rep-brand">إدارة تعليم جيزان<br>إعداد المعلمة<br><b>نعمة هرشان</b></div></div>' +
     '<div class="rep-meta"><div><b>الفترة:</b> ' + from + ' — ' + to + '</div>' +
     '<div><b>تاريخ الإصدار:</b> ' + new Date().toLocaleDateString('ar-SA') + '</div>' +
-    '<div><b>عدد الطالبات:</b> ' + rows.length + '</div>' +
-    '<div><b>جلسات الدخول:</b> ' + sess + ' خلال ' + days + ' يوماً</div></div>' +
+    '<div><b>عدد الطالبات:</b> ' + rows.length + ' • <b>اختبرن:</b> ' + tested + ' • <b>ناجحات:</b> ' + passed + '</div>' +
+    '<div><b>جلسات الدخول:</b> ' + sess + ' خلال ' + days + ' يوماً • <b>إنجازات/أوسمة:</b> ' + achievements + '</div></div>' +
     (rows.widened ? '<p class="rep-note">ملاحظة: وسّعتُ الفترة تلقائياً لتغطية كل الإنجازات المسجّلة للطالبات.</p>' : '') +
     '<div class="rep-kpis"><div><b>' + rows.length + '</b><span>طالبة</span></div>' +
-    '<div><b>' + sess + '</b><span>جلسة دخول</span></div>' +
+    '<div><b>' + tested + '</b><span>اختبرن</span></div>' +
+    '<div><b>' + passed + '</b><span>ناجحات (60%+)</span></div>' +
     '<div><b>' + att + '</b><span>محاولة</span></div>' +
-    '<div><b>' + (tq ? pct(tc, tq) : 0) + '%</b><span>متوسط الدقة</span></div></div>' +
-    '<h2>متابعة الطالبات</h2><table class="rep-table"><tr><th>الطالبة</th><th>المدرسة</th><th>أيام الدخول</th><th>الجلسات</th><th>آخر دخول</th><th>محاولات الأسبوع</th><th>الدقة</th><th>أفضل نتيجة</th><th>الأوسمة</th><th>الحالة</th></tr>' +
-    rows.map(r => '<tr><td style="text-align:right">' + esc(r.st.name) + '</td><td>' + esc(r.st.school || '—') + '</td>' +
-      '<td>' + r.w.loginDays.length + '</td><td>' + r.w.sessions + '</td>' +
-      '<td>' + (r.st.lastSeen ? new Date(r.st.lastSeen).toLocaleDateString('ar-SA') : '—') + '</td>' +
-      '<td>' + r.w.inWeek.length + '</td><td>' + (r.w.mcqCount ? r.w.accuracy + '%' : '—') + '</td>' +
-      '<td>' + (r.w.best ? r.w.best + '%' : '—') + '</td>' +
+    '<div><b>' + (tq ? pct(tc, tq) : 0) + '%</b><span>متوسط الدقة</span></div>' +
+    '<div><b>' + achievements + '</b><span>إنجاز/وسام</span></div></div>' +
+    '<h2>متابعة الطالبات</h2><table class="rep-table"><tr><th>الطالبة</th><th>الصف</th><th>محاولات الأسبوع</th><th>اختبارات</th><th>الدقة</th><th>الاجتياز</th><th>أفضل نتيجة</th><th>إنجازات</th><th>الحالة</th></tr>' +
+    rows.map(r => '<tr><td style="text-align:right">' + esc(r.st.name) + '<br><small>' + esc(r.st.school || '—') + '</small></td><td>' + esc(r.st.cls || '—') + '</td>' +
+      '<td>' + r.w.inWeek.length + '</td><td>' + r.w.mcqCount + '</td><td>' + (r.w.mcqCount ? r.w.accuracy + '%' : '—') + '</td>' +
+      '<td>' + (r.w.mcqCount ? (r.w.passed ? '✅ ناجحة' : '❌ لم تجتز') : '—') + '</td>' +
+      '<td>' + (r.w.mcqCount ? r.w.mcqBest + '%' : '—') + '</td>' +
       '<td>' + medalIcons(medalsFor(r.st.id)) + '</td><td>' + weekStatus(r.w) + '</td></tr>').join('') + '</table>' +
+    '<p class="rep-note">الاجتياز هنا = أفضل نتيجة اختبار في الفترة ≥ 60%، والإنجازات = أوسمة الطالبة التراكمية.</p>' +
     '<h2>🏆 المراكز الخمسة الأولى — أفضل إنجازاً</h2>' + (function(){
       const top = studentRanking().slice(0, 5);
       if(!top.length) return '<p class="rep-note">لا توجد طالبات بعد.</p>';
@@ -1359,11 +1368,17 @@ function buildAnalysis(from, to){
   while(d <= to && guard++ < 40){ days.push(d); d = addDaysUTC(d, 1); }
 
   let att = 0, mcqAtt = 0, figAtt = 0, taskAtt = 0, correct = 0, total = 0, certs = 0, sessions = 0, loginDays = 0;
+  let tested = 0, passed = 0, achievements = 0, medalStudents = 0;
   const dist = [{ l:'أقل من 40%', c:0 },{ l:'40% - 59%', c:0 },{ l:'60% - 79%', c:0 },{ l:'80% فأكثر', c:0 }];
   rows.forEach(r => {
     att += r.w.inWeek.length;
     sessions += r.w.sessions;
     loginDays += r.w.loginDays.length;
+    if(r.w.mcqCount) tested++;
+    if(r.w.passed) passed++;
+    const ms = medalsFor(r.st.id);
+    achievements += ms.length;
+    if(ms.length) medalStudents++;
     r.w.inWeek.forEach(a => {
       if(a.mode === 'mcq'){
         mcqAtt++; total += a.total || 0; correct += a.correct || 0;
@@ -1422,7 +1437,7 @@ function buildAnalysis(from, to){
   const ranking = rows.slice().sort((a, b) => (b.w.accuracy - a.w.accuracy) || (b.w.inWeek.length - a.w.inWeek.length));
 
   return { from, to, widened: rg.widened, rows, days, trend, fields, dist, indicators, ranking,
-    totals:{ students: rows.length, sessions, loginDays, att, mcqAtt, figAtt, taskAtt, certs,
+    totals:{ students: rows.length, tested, passed, achievements, medalStudents, sessions, loginDays, att, mcqAtt, figAtt, taskAtt, certs,
              accuracy: pct(correct, total), totalQ: total, totalC: correct } };
 }
 function anaBar(v, color){ return '<div class="ana-bar"><i style="width:' + Math.max(2, Math.min(100, v)) + '%;background:' + (color || '#6d28d9') + '"></i></div>'; }
@@ -1454,12 +1469,15 @@ function renderTeacher(){
 
   $('#tpCards').innerHTML =
     '<div class="kpi"><b>' + T.students + '</b><small>طالبة مسجلة</small></div>' +
-    '<div class="kpi"><b>' + T.sessions + '</b><small>جلسات دخول</small></div>' +
+    '<div class="kpi"><b>' + T.tested + '</b><small>اختبرن خلال الفترة</small></div>' +
+    '<div class="kpi"><b>' + T.passed + '</b><small>ناجحات (60%+)</small></div>' +
+    '<div class="kpi"><b>' + T.mcqAtt + '</b><small>اختبار</small></div>' +
     '<div class="kpi"><b>' + T.att + '</b><small>محاولات</small></div>' +
+    '<div class="kpi"><b>' + T.achievements + '</b><small>إنجاز/وسام تراكمي</small></div>' +
     '<div class="kpi"><b>' + T.accuracy + '%</b><small>متوسط الدقة</small></div>' +
     '<div class="kpi"><b>' + T.certs + '</b><small>شهادة مكتسبة</small></div>' +
+    '<div class="kpi"><b>' + T.sessions + '</b><small>جلسات دخول</small></div>' +
     '<div class="kpi"><b>' + T.loginDays + '</b><small>أيام دخول</small></div>' +
-    '<div class="kpi"><b>' + T.mcqAtt + '</b><small>اختبار</small></div>' +
     '<div class="kpi"><b>' + T.figAtt + '</b><small>مجموعة رسوم</small></div>';
 
   // متوسط الدقة لكل مجال
@@ -1492,22 +1510,28 @@ function renderTeacher(){
     '<div class="an-v">' + x.n + '<small style="font-weight:400">' + x.st + ' طالبة</small></div></div>').join('')
     : '<div class="empty">لا توجد أخطاء متكررة في هذه الفترة 🌟</div>';
 
-  // جدول الطالبات
-  $('#tpStudents').innerHTML = A.rows.length ? '<div class="tp-table"><table><tr><th>الطالبة</th><th>المدرسة</th><th>أيام الدخول</th><th>الجلسات</th><th>آخر دخول</th><th>محاولات</th><th>الدقة</th><th>أفضل نتيجة</th><th>كل المحاولات</th><th>الأوسمة</th><th>الحالة</th><th>المسار والإرسال</th></tr>' +
-    A.rows.map(r => '<tr><td><b>' + esc(r.st.name) + '</b></td><td>' + esc(r.st.school || '—') + '</td>' +
-      '<td>' + r.w.loginDays.length + '</td><td>' + r.w.sessions + '</td>' +
-      '<td>' + (r.st.lastSeen ? new Date(r.st.lastSeen).toLocaleDateString('ar-SA') : '—') + '</td>' +
-      '<td>' + r.w.inWeek.length + '</td><td>' + (r.w.mcqCount ? r.w.accuracy + '%' : '—') + '</td>' +
-      '<td>' + (r.w.best ? r.w.best + '%' : '—') + '</td><td>' + r.w.allAttempts + '</td><td>' + weekStatus(r.w) + '</td>' +
-      '<td>' + medalIcons(dailyMedalsFor(r.st.id)) + '</td>' +
-      '<td class="tp-send"><select data-track="' + r.st.id + '"><option value="">متوازنة</option>' +
-      '<option value="remedial"' + (r.st.track === 'remedial' ? ' selected' : '') + '>تحتاج علاجي</option>' +
-      '<option value="enrichment"' + (r.st.track === 'enrichment' ? ' selected' : '') + '>إثرائي</option></select>' +
-      '<button class="btn btn-soft btn-sm" data-sendmenu="' + r.st.id + '">📩 إرسال</button> ' +
-      '<button class="btn btn-ghost btn-sm" data-report="' + r.st.id + '">🖨️ تقريرها</button> ' +
-      '<button class="btn btn-ghost btn-sm" data-sendrep="' + r.st.id + '">📤 أرسلي لها</button> ' +
-      '<button class="btn btn-ghost btn-sm" data-req="' + r.st.id + '">🔄 تحديث</button></td></tr>').join('') + '</table></div>'
-    : '<div class="empty">لا توجد طالبات مسجلات على هذا الجهاز.</div>';
+  // جدول الطالبات — ملخص مقروء + شريط إجراءات مستقل لكل طالبة
+  $('#tpStudents').innerHTML = A.rows.length ? '<div class="tp-table"><table><tr><th>الطالبة</th><th>اختبارات</th><th>الاجتياز</th><th>أفضل نتيجة</th><th>إنجازات</th><th>الحالة</th></tr>' +
+    A.rows.map(r => {
+      const ms = medalsFor(r.st.id);
+      return '<tr><td><b>' + esc(r.st.name) + '</b><br><small class="muted">' + esc(r.st.school || '—') + ' • ' + esc(r.st.cls || 'بدون صف') + ' • آخر دخول: ' + (r.st.lastSeen ? new Date(r.st.lastSeen).toLocaleDateString('ar-SA') : '—') + '</small><br><button class="btn btn-ghost btn-sm" data-detail="' + r.st.id + '">👁️ تفاصيل</button></td>' +
+        '<td>' + r.w.mcqCount + '</td>' +
+        '<td>' + (r.w.mcqCount ? (r.w.passed ? '✅ ناجحة' : '❌ لم تجتز') : '—') + '</td>' +
+        '<td>' + (r.w.mcqCount ? r.w.mcqBest + '%' : '—') + '</td>' +
+        '<td>' + (ms.length ? '<b>' + ms.length + '</b> ' + medalIcons(ms) : '—') + '</td>' +
+        '<td>' + weekStatus(r.w) + '</td></tr>' +
+        '<tr class="tp-actions-row"><td colspan="6"><div class="tp-send">' +
+        '<select data-track="' + r.st.id + '" title="مسار الطالبة"><option value="">متوازنة</option>' +
+        '<option value="remedial"' + (r.st.track === 'remedial' ? ' selected' : '') + '>تحتاج علاجي</option>' +
+        '<option value="enrichment"' + (r.st.track === 'enrichment' ? ' selected' : '') + '>إثرائي</option></select>' +
+        '<button class="btn btn-soft btn-sm" data-sendmenu="' + r.st.id + '" title="إرسال رسالة/خطة">📩 إرسال</button>' +
+        '<button class="btn btn-ghost btn-sm" data-openst="' + r.st.id + '" title="فتح ملف الطالبة">📂 ملفها</button>' +
+        '<button class="btn btn-ghost btn-sm" data-report="' + r.st.id + '" title="طباعة تقرير الطالبة">🖨️ تقريرها</button>' +
+        '<button class="btn btn-ghost btn-sm" data-sendrep="' + r.st.id + '" title="إرسال التقرير للطالبة">📤 أرسلي لها</button>' +
+        '<button class="btn btn-ghost btn-sm" data-req="' + r.st.id + '" title="طلب تحديث البيانات">🔄 تحديث</button>' +
+        '</div></td></tr>';
+    }).join('') + '</table></div>'
+    : '<div class="empty">لا توجد طالبات مسجلات على هذا الجهاز بعد — ستظهر بيانات الطالبات فور وصولها عبر المزامنة.</div>';
   $('#tpStudents').querySelectorAll('[data-detail]').forEach(b => b.onclick = () => renderStudentDetail(b.dataset.detail));
   $('#tpStudents').querySelectorAll('[data-openst]').forEach(b => b.onclick = () => { activateUser(b.dataset.openst); $('#teacherPanel').hidden = true; go('hub'); });
   $('#tpStudents').querySelectorAll('[data-track]').forEach(s => s.onchange = () => {
@@ -1821,11 +1845,26 @@ function initTeacherDates(){
   if(f && !f.value) f.value = d.from;
   if(t && !t.value) t.value = d.to;
 }
+function setTeacherWeek(offset){
+  const base = defaultWeek();
+  const from = addDaysUTC(base.from, offset * 7);
+  const to = addDaysUTC(base.to, offset * 7);
+  const f = $('#tpFrom'), t = $('#tpTo'), all = $('#tpAllTime');
+  if(f) f.value = from;
+  if(t) t.value = to;
+  if(all) all.checked = false;
+  renderTeacher();
+  toast(offset ? 'تم اختيار الأسبوع الماضي ✅' : 'تم اختيار هذا الأسبوع ✅');
+}
 on('#teacherBtn', () => openTeacher());
 on('#tpClose', () => { $('#teacherPanel').hidden = true; if(!U.id) renderLoginGate(); });
 on('#teacherPinBtn', () => teacherLogin());
 on('#tpRefresh', () => { renderTeacher(); toast('تم تحديث التحليل ✅'); });
+on('#tpWeekThis', () => setTeacherWeek(0));
+on('#tpWeekPrev', () => setTeacherWeek(-1));
+on('#tpJumpStudents', () => { const box = $('#tpStudents'); if(box) box.scrollIntoView({ behavior:'smooth', block:'start' }); });
 on('#tpWeekly', () => printWeekly(($('#tpFrom') || {}).value, ($('#tpTo') || {}).value));
+on('#tpWeeklyInline', () => printWeekly(($('#tpFrom') || {}).value, ($('#tpTo') || {}).value));
 on('#tpPrintAnalysis', () => printAnalysis());
 on('#tpPrintPlan', () => printImprovement());
 const tpin = $('#teacherPin');
